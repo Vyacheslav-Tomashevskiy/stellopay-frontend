@@ -24,22 +24,14 @@ import { checkPasswordRequirements } from "@/utils/authUtils";
 import DestructiveActionDialog from "./destructive-action-dialog";
 import { Label } from "@/components/ui/label";
 import { FormMessage } from "@/components/ui/form";
-import { DEMO_SECURITY } from "@/lib/demo-data";
+import { DEMO_SECURITY, DEMO_SESSIONS } from "@/lib/demo-data";
+import type { SessionDeviceType } from "@/lib/demo-data";
 
-const sessions = [
-  {
-    name: "Chrome on Windows",
-    location: "Lagos, Nigeria",
-    status: "Current session",
-    icon: Monitor,
-  },
-  {
-    name: "iPhone 15 Pro",
-    location: "Mobile app",
-    status: "Last active 2 hours ago",
-    icon: Smartphone,
-  },
-];
+/** Maps a session's device platform to its (decorative) icon. */
+const SESSION_ICONS: Record<SessionDeviceType, typeof Monitor> = {
+  desktop: Monitor,
+  mobile: Smartphone,
+};
 
 interface StatusState {
   message: string;
@@ -59,6 +51,22 @@ export default function SecurityTab() {
   const [transferApprovalEnabled, setTransferApprovalEnabled] = useState(true);
   const [status, setStatus] = useState<StatusState>({ message: "", type: null });
   const [isSaving, setIsSaving] = useState(false);
+  // Seed from the typed demo source; revoking removes the row locally until
+  // backend session management is wired up.
+  const [sessions, setSessions] = useState(() => DEMO_SESSIONS.map((s) => ({ ...s })));
+
+  /**
+   * Revokes a non-current session by id: drops it from the rendered list and
+   * surfaces a status message. The current session is never passed here.
+   */
+  const handleRevokeSession = (id: string, device: string) => {
+    setSessions((prev) => prev.filter((session) => session.id !== id));
+    setStatus({
+      message: `Sign-out requested for "${device}". The device would be signed out once backend session management is wired up.`,
+      type: "success",
+    });
+    setTimeout(() => setStatus({ message: "", type: null }), 5000);
+  };
 
   const passwordRequirements = checkPasswordRequirements(password);
   const isPasswordReady =
@@ -287,31 +295,62 @@ export default function SecurityTab() {
             </div>
           </CardHeader>
           <CardContent className="space-y-4 pt-6">
-            {sessions.map((session) => {
-              const SessionIcon = session.icon;
+            {sessions.length === 0 ? (
+              <p
+                role="status"
+                className="rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 text-sm text-zinc-500 dark:border-white/10 dark:bg-white/5 dark:text-zinc-400"
+              >
+                No other active sessions.
+              </p>
+            ) : (
+              sessions.map((session) => {
+                const SessionIcon = SESSION_ICONS[session.deviceType];
 
-              return (
-                <div
-                  key={session.name}
-                  className="flex items-start gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-white/10 dark:bg-white/5"
-                >
-                  <span className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900">
-                    <SessionIcon className="size-4" />
-                  </span>
-                  <div className="space-y-1">
-                    <p className="font-medium text-zinc-900 dark:text-white">
-                      {session.name}
-                    </p>
-                    <p className="text-sm text-zinc-500 dark:text-zinc-400">
-                      {session.location}
-                    </p>
-                    <p className="text-xs text-zinc-400 dark:text-zinc-500">
-                      {session.status}
-                    </p>
+                return (
+                  <div
+                    key={session.id}
+                    className="flex items-start gap-3 rounded-2xl border border-zinc-200 bg-zinc-50 px-4 py-3 dark:border-white/10 dark:bg-white/5"
+                  >
+                    <span className="mt-0.5 flex h-10 w-10 items-center justify-center rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-900">
+                      <SessionIcon className="size-4" aria-hidden="true" />
+                    </span>
+                    <div className="flex-1 space-y-1">
+                      <div className="flex items-center gap-2">
+                        <p className="font-medium text-zinc-900 dark:text-white">
+                          {session.device}
+                        </p>
+                        {session.isCurrent && (
+                          <Badge
+                            variant="outline"
+                            className="border-success/30 bg-success/10 text-xs text-success"
+                          >
+                            This device
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="text-sm text-zinc-500 dark:text-zinc-400">
+                        {session.location}
+                      </p>
+                      <p className="text-xs text-zinc-400 dark:text-zinc-500">
+                        {session.lastActive}
+                      </p>
+                    </div>
+                    {!session.isCurrent && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="shrink-0"
+                        onClick={() => handleRevokeSession(session.id, session.device)}
+                        aria-label={`Sign out ${session.device}`}
+                      >
+                        Sign out
+                      </Button>
+                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
 
             <DestructiveActionDialog
               triggerLabel="Sign out all sessions"
